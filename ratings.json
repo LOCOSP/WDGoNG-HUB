@@ -1,5 +1,10 @@
 {
  "extras": {
+  "drive_hud": {
+   "banana": 0,
+   "peel": 0,
+   "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/11"
+  },
   "gps_speedo": {
    "banana": 3,
    "peel": 0,
@@ -14,6 +19,11 @@
    "banana": 3,
    "peel": 0,
    "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/3"
+  },
+  "surveillance_spotter": {
+   "banana": 0,
+   "peel": 0,
+   "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/12"
   }
  },
  "schema": 1
