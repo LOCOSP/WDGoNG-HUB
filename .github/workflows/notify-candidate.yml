@@ -1,117 +1,115 @@
 name: notify-candidate
 
-# Tell the maintainer the moment a new/updated extra PR appears — the point where it
-# needs review, not later when it is already merged and waiting to sign. Opens a
-# "review: PR #<n>" tracking issue (closes it again when the PR is merged/closed).
+# Nudge the maintainer when a new/updated extra PR is waiting for review + sign -- the
+# moment it needs attention, not later when it is merged and waiting to sign.
 #
-# SECURITY: runs on pull_request_target, so it has a write token. It therefore NEVER
-# checks out or runs the PR's code — it only reads PR metadata, and every untrusted
-# field (title/author) is passed through `env:` and used quoted, never interpolated
-# into the shell with ${{ }} (that would be a script-injection hole).
+# Why a poll and not pull_request_target: this repo's default workflow token is
+# read-only, and that event cannot be elevated to issues:write there (it fails at
+# startup). schedule/push CAN be elevated -- the pending job already opens issues that
+# way. So we poll open PRs on a schedule instead. This never checks out or runs a PR's
+# code; it only reads PR metadata through the API.
 
-on:
-  pull_request_target:
-    types: [opened, reopened, ready_for_review, closed]
+"on":
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
   issues: write
+  pull-requests: read
 
 jobs:
   notify:
     runs-on: ubuntu-latest
+    concurrency:
+      group: notify-candidate
+      cancel-in-progress: false
     steps:
-      - name: open or close the review tracking issue
+      - name: open review issues for new extra PRs, close stale ones, ping Discord
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          ACTION: ${{ github.event.action }}
-          MERGED: ${{ github.event.pull_request.merged }}
-          PR_NUM: ${{ github.event.pull_request.number }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          HOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
           set -eu
-          # ensure the label exists (idempotent)
           gh label create review -R "$REPO" --color BFD4F2 \
             --description "Extra PR awaiting review + sign" 2>/dev/null || true
 
-          # find an already-open review issue for this PR (dedupe on reopen)
-          existing=$(gh issue list -R "$REPO" --state open --label review \
-            --search "review: PR #${PR_NUM} in:title" --json number --jq '.[0].number' 2>/dev/null || true)
-
-          if [ "$ACTION" = "closed" ]; then
-            if [ -n "$existing" ]; then
-              if [ "$MERGED" = "true" ]; then
-                note="PR #${PR_NUM} merged — candidate catalogue rebuilds; sign it offline with the dongle."
-              else
-                note="PR #${PR_NUM} closed without merge."
-              fi
-              gh issue close "$existing" -R "$REPO" --comment "$note" || true
+          # --- open a review issue for every open, non-draft PR that touches extras/ ---
+          gh pr list -R "$REPO" --state open --limit 100 \
+            --json number,title,author,isDraft,url,files > /tmp/prs.json
+          total=$(jq 'length' /tmp/prs.json)
+          n=0
+          while [ "$n" -lt "$total" ]; do
+            pr=$(jq -c ".[$n]" /tmp/prs.json)
+            n=$((n + 1))
+            if [ "$(printf '%s' "$pr" | jq -r '.isDraft')" = "true" ]; then
+              continue
             fi
-            exit 0
-          fi
+            if [ "$(printf '%s' "$pr" | jq '[.files[].path | select(startswith("extras/"))] | length')" -eq 0 ]; then
+              continue
+            fi
+            num=$(printf '%s' "$pr" | jq -r '.number')
+            title=$(printf '%s' "$pr" | jq -r '.title')
+            author=$(printf '%s' "$pr" | jq -r '.author.login')
+            url=$(printf '%s' "$pr" | jq -r '.url')
+            have=$(gh issue list -R "$REPO" --state open --label review \
+              --search "review: PR #${num} in:title" --json number --jq 'length')
+            if [ "$have" -gt 0 ]; then
+              continue
+            fi
+            {
+              echo "A new/updated **extra** is waiting for review and signing."
+              echo
+              echo "- PR: ${url}"
+              echo "- Author: \`${author}\`"
+              echo "- Title: ${title}"
+              echo "- Changed files: ${url}/files"
+              echo
+              echo "Next: approve the CI gate (first-time contributors need Approve and run),"
+              echo "review the diff, merge, then sign the candidate catalogue offline with the dongle."
+            } > /tmp/body.md
+            gh issue create -R "$REPO" --label review \
+              --title "review: PR #${num} - ${title}" --body-file /tmp/body.md
+            echo "opened review issue for PR #${num}"
 
-          # a draft PR is not ready for review yet — skip
-          if [ "$PR_DRAFT" = "true" ]; then
-            echo "draft PR, no review issue yet"; exit 0
-          fi
-          if [ -n "$existing" ]; then
-            echo "review issue #$existing already open for PR #${PR_NUM}"; exit 0
-          fi
+            if [ -n "${HOOK:-}" ]; then
+              # payload built with jq so the untrusted title/author are JSON-escaped
+              jq -n \
+                --arg t "New extra candidate - PR #${num}" \
+                --arg name "$title" \
+                --arg author "$author" \
+                --arg url "$url" \
+                '{username:"WDGoNG Hub",
+                  embeds:[{title:$t, url:$url, color:3447003, description:$name,
+                           fields:[{name:"author", value:$author, inline:true}]}]}' \
+                > /tmp/discord.json
+              code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Content-Type: application/json" \
+                     --data @/tmp/discord.json "$HOOK" || echo "000")
+              echo "Discord responded $code for PR #${num}"
+            fi
+          done
 
-          # body is built from env (untrusted values quoted, never shell-interpolated)
-          {
-            echo "A new/updated **extra** is waiting for review and signing."
-            echo
-            echo "- PR: ${PR_URL}"
-            echo "- Author: \`${PR_AUTHOR}\`"
-            echo "- Title: ${PR_TITLE}"
-            echo "- Changed files: ${PR_URL}/files"
-            echo
-            echo "**Next:** approve the CI gate (first-time contributors need *Approve and run*),"
-            echo "review the diff, merge, then sign the candidate catalogue offline with the LSP KEY dongle."
-          } > /tmp/review_body.md
-
-          gh issue create -R "$REPO" --label review \
-            --title "review: PR #${PR_NUM} — ${PR_TITLE}" \
-            --body-file /tmp/review_body.md
-
-      - name: ping Discord
-        if: ${{ github.event.action != 'closed' }}
-        env:
-          HOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          PR_NUM: ${{ github.event.pull_request.number }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          PR_DRAFT: ${{ github.event.pull_request.draft }}
-        run: |
-          set -eu
-          # no webhook configured -> skip quietly (optional push-to-phone channel)
-          if [ -z "${HOOK:-}" ]; then
-            echo "no DISCORD_WEBHOOK_URL secret — skipping Discord ping"
-            exit 0
-          fi
-          if [ "$PR_DRAFT" = "true" ]; then
-            echo "draft PR — no ping yet"
-            exit 0
-          fi
-          # build the payload with jq so the untrusted title/author are JSON-escaped,
-          # never shell- or JSON-injected (pull_request_target has a write token)
-          jq -n \
-            --arg title "New extra candidate — PR #${PR_NUM}" \
-            --arg name "$PR_TITLE" \
-            --arg author "$PR_AUTHOR" \
-            --arg url "$PR_URL" \
-            '{username:"WDGoNG Hub",
-              embeds:[{title:$title, url:$url, color:3447003, description:$name,
-                       fields:[{name:"author", value:$author, inline:true},
-                               {name:"next", value:"approve CI → review → merge → sign the candidate catalogue", inline:false}]}]}' \
-            > /tmp/discord.json
-          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Content-Type: application/json" \
-                 --data @/tmp/discord.json "$HOOK")
-          echo "Discord responded $code"
-          case "$code" in 2*) : ;; *) echo "::warning::Discord webhook returned $code" ;; esac
+          # --- close review issues whose PR is no longer open (merged/closed) ---
+          gh issue list -R "$REPO" --state open --label review --limit 100 \
+            --json number,title > /tmp/rev.json
+          rtotal=$(jq 'length' /tmp/rev.json)
+          m=0
+          while [ "$m" -lt "$rtotal" ]; do
+            it=$(jq -c ".[$m]" /tmp/rev.json)
+            m=$((m + 1))
+            inum=$(printf '%s' "$it" | jq -r '.number')
+            ptitle=$(printf '%s' "$it" | jq -r '.title')
+            # pull the PR number out of "review: PR #<n> - ..."
+            pnum=$(printf '%s' "$ptitle" | sed -n 's/^review: PR #\([0-9][0-9]*\).*/\1/p')
+            if [ -z "$pnum" ]; then
+              continue
+            fi
+            state=$(gh pr view "$pnum" -R "$REPO" --json state --jq '.state' 2>/dev/null || echo "")
+            if [ "$state" != "OPEN" ] && [ -n "$state" ]; then
+              gh issue close "$inum" -R "$REPO" \
+                --comment "PR #${pnum} is ${state}. If merged, sign the candidate catalogue offline." || true
+              echo "closed stale review issue #${inum} (PR #${pnum} ${state})"
+            fi
+          done
