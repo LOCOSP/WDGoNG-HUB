@@ -1,0 +1,80 @@
+name: notify-candidate
+
+# Tell the maintainer the moment a new/updated extra PR appears — the point where it
+# needs review, not later when it is already merged and waiting to sign. Opens a
+# "review: PR #<n>" tracking issue (closes it again when the PR is merged/closed).
+#
+# SECURITY: runs on pull_request_target, so it has a write token. It therefore NEVER
+# checks out or runs the PR's code — it only reads PR metadata, and every untrusted
+# field (title/author) is passed through `env:` and used quoted, never interpolated
+# into the shell with ${{ }} (that would be a script-injection hole).
+
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, closed]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: open or close the review tracking issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ACTION: ${{ github.event.action }}
+          MERGED: ${{ github.event.pull_request.merged }}
+          PR_NUM: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          set -eu
+          # ensure the label exists (idempotent)
+          gh label create review -R "$REPO" --color BFD4F2 \
+            --description "Extra PR awaiting review + sign" 2>/dev/null || true
+
+          # find an already-open review issue for this PR (dedupe on reopen)
+          existing=$(gh issue list -R "$REPO" --state open --label review \
+            --search "review: PR #${PR_NUM} in:title" --json number --jq '.[0].number' 2>/dev/null || true)
+
+          if [ "$ACTION" = "closed" ]; then
+            if [ -n "$existing" ]; then
+              if [ "$MERGED" = "true" ]; then
+                note="PR #${PR_NUM} merged — candidate catalogue rebuilds; sign it offline with the dongle."
+              else
+                note="PR #${PR_NUM} closed without merge."
+              fi
+              gh issue close "$existing" -R "$REPO" --comment "$note" || true
+            fi
+            exit 0
+          fi
+
+          # a draft PR is not ready for review yet — skip
+          if [ "$PR_DRAFT" = "true" ]; then
+            echo "draft PR, no review issue yet"; exit 0
+          fi
+          if [ -n "$existing" ]; then
+            echo "review issue #$existing already open for PR #${PR_NUM}"; exit 0
+          fi
+
+          # body is built from env (untrusted values quoted, never shell-interpolated)
+          {
+            echo "A new/updated **extra** is waiting for review and signing."
+            echo
+            echo "- PR: ${PR_URL}"
+            echo "- Author: \`${PR_AUTHOR}\`"
+            echo "- Title: ${PR_TITLE}"
+            echo "- Changed files: ${PR_URL}/files"
+            echo
+            echo "**Next:** approve the CI gate (first-time contributors need *Approve and run*),"
+            echo "review the diff, merge, then sign the candidate catalogue offline with the LSP KEY dongle."
+          } > /tmp/review_body.md
+
+          gh issue create -R "$REPO" --label review \
+            --title "review: PR #${PR_NUM} — ${PR_TITLE}" \
+            --body-file /tmp/review_body.md
