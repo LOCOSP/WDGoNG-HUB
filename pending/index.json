@@ -1,5 +1,5 @@
 {
- "catalog_seq": 1,
+ "catalog_seq": 2,
  "extras": {
   "drive_hud": {
    "api": 2,
@@ -43,6 +43,30 @@
     "navigation"
    ],
    "version": "1.0.2"
+  },
+  "ham_toolkit": {
+   "api": 2,
+   "author": "h0tbyt3",
+   "category": "radio",
+   "description": "Antennas, SWR, dBm, coax loss, ERP and your GPS locator.",
+   "homepage": "https://github.com/h0tbyt3",
+   "icon": true,
+   "name": "Ham Toolkit",
+   "permissions": [
+    "gps"
+   ],
+   "sha": "9cdbf0513441b467d2b02935d6c24be2cf4f78465294a0ad998edeae94ab28de",
+   "tags": [
+    "ham",
+    "antenna",
+    "swr",
+    "dbm",
+    "coax",
+    "erp",
+    "maidenhead",
+    "locator"
+   ],
+   "version": "1.0.0"
   },
   "hello_wardriver": {
    "api": 2,
