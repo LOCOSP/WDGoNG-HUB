@@ -44,9 +44,11 @@ jobs:
             if [ -z "${HOOK:-}" ]; then
               echo "::error::DISCORD_WEBHOOK_URL secret is not set"; exit 1
             fi
-            jq -n '{username:"WDGoNG Hub",
-                    embeds:[{title:"Test ping",color:3447003,
-                             description:"notify-candidate is wired up. New extra PRs will land here."}]}' \
+            jq -n '{username:"WDGoNG Hub — CANDIDATE",
+                    content:"@everyone 🔔 **Test ping** — this is how a new extra candidate will look",
+                    allowed_mentions:{parse:["everyone"]},
+                    embeds:[{title:"🟪📡 Test ping",color:15844367,
+                             description:"notify-candidate is wired up. New extra PRs land here and push to your phone."}]}' \
               > /tmp/test.json
             code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Content-Type: application/json" \
                    --data @/tmp/test.json "$HOOK")
@@ -98,13 +100,16 @@ jobs:
             if [ -n "${HOOK:-}" ]; then
               # payload built with jq so the untrusted title/author are JSON-escaped
               jq -n \
-                --arg t "New extra candidate - PR #${num}" \
+                --arg t "🟪📡 EXTRA CANDIDATE — PR #${num}" \
                 --arg name "$title" \
                 --arg author "$author" \
                 --arg url "$url" \
-                '{username:"WDGoNG Hub",
-                  embeds:[{title:$t, url:$url, color:3447003, description:$name,
-                           fields:[{name:"author", value:$author, inline:true}]}]}' \
+                '{username:"WDGoNG Hub — CANDIDATE",
+                  content:"@everyone 🆕🔔 **NEW EXTRA awaiting review + sign** — don'"'"'t miss this one",
+                  allowed_mentions:{parse:["everyone"]},
+                  embeds:[{title:$t, url:$url, color:15844367, description:$name,
+                           fields:[{name:"author", value:$author, inline:true},
+                                   {name:"action", value:"approve CI → review → merge → sign", inline:true}]}]}' \
                 > /tmp/discord.json
               code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Content-Type: application/json" \
                      --data @/tmp/discord.json "$HOOK" || echo "000")
