@@ -1,0 +1,18 @@
+{
+  "extra": {
+    "id": "ham_toolkit",
+    "name": "Ham Toolkit",
+    "author": "h0tbyt3",
+    "version": "1.0.0",
+    "api": 2,
+    "entry": "main:Extra",
+    "permissions": ["gps"],
+    "hardware": ["gps"],
+    "icon": "icon.png",
+    "category": "radio",
+    "tags": ["ham", "antenna", "swr", "dbm", "coax", "erp", "maidenhead", "locator"],
+    "description": "Antennas, SWR, dBm, coax loss, ERP and your GPS locator.",
+    "about": "A field calculator for radio amateurs, written by an EA8 ham, in six pages (LEFT / RIGHT to turn).\n\nANTENNA - starting lengths for a frequency: half-wave dipole and each leg, quarter-wave ground plane and radials, 5/8 vertical and J-pole, with an adjustable wire velocity factor and the IARU Region 1 band the frequency falls in.\nSWR - SWR to reflection coefficient, return loss, mismatch loss and reflected / delivered power. Type the SWR, or type forward and reflected watts straight off your meter and it works out the SWR.\ndBm - one level in dBm, dBW, W, mW, uV or dBuV converted to all the others, Vrms and Vpp on 50 ohm, and the S-meter reading for HF (S9 = -73 dBm) and VHF/UHF (S9 = -93 dBm).\nCOAX - matched loss of RG-174, RG-58, RG-8X, RG-213, Aircell 7, LMR-400, Ecoflex 10 and Ecoflex 15 side by side for your frequency and length, watts out of 100 W, and the physical length of a quarter / half-wave stub in the chosen cable. Typical catalogue figures - check your datasheet.\nERP - transmitter power, feedline and other losses and antenna gain (dBi or dBd) to ERP and EIRP. [C] pulls the feedline loss from the COAX page.\nGRID - your Maidenhead locator (8 characters) live from the GPS, or typed if you have no fix, and distance plus short and long path bearing to any other locator.\n\nKeys: UP / DOWN pick a field, type a number and ENTER, - / + nudge a value or change a choice, U switches metric / imperial. Everything you type is remembered between sessions.\n\nNeeds no hardware; GPS is optional and only used on the GRID page. Pure calculation - it never transmits or touches your loot.",
+    "homepage": "https://github.com/h0tbyt3"
+  }
+}
