@@ -6,17 +6,17 @@
    "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/11"
   },
   "gps_speedo": {
-   "banana": 6,
+   "banana": 7,
    "peel": 0,
    "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/2"
   },
   "ham_toolkit": {
-   "banana": 1,
+   "banana": 3,
    "peel": 0,
    "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/15"
   },
   "hello_wardriver": {
-   "banana": 8,
+   "banana": 10,
    "peel": 0,
    "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/5"
   },
@@ -26,7 +26,7 @@
    "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/3"
   },
   "surveillance_spotter": {
-   "banana": 3,
+   "banana": 5,
    "peel": 0,
    "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/12"
   }
