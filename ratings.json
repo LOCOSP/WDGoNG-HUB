@@ -1,17 +1,17 @@
 {
  "extras": {
   "drive_hud": {
-   "banana": 0,
+   "banana": 1,
    "peel": 0,
    "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/11"
   },
   "gps_speedo": {
-   "banana": 7,
+   "banana": 8,
    "peel": 0,
    "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/2"
   },
   "ham_toolkit": {
-   "banana": 3,
+   "banana": 4,
    "peel": 0,
    "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/15"
   },
@@ -21,12 +21,12 @@
    "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/5"
   },
   "key_copier": {
-   "banana": 3,
+   "banana": 4,
    "peel": 0,
    "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/3"
   },
   "surveillance_spotter": {
-   "banana": 5,
+   "banana": 6,
    "peel": 0,
    "url": "https://github.com/LOCOSP/WDGoNG-HUB/issues/12"
   }
