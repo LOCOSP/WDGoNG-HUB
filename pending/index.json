@@ -1,5 +1,5 @@
 {
- "catalog_seq": 2,
+ "catalog_seq": 3,
  "extras": {
   "drive_hud": {
    "api": 2,
@@ -48,14 +48,14 @@
    "api": 2,
    "author": "h0tbyt3",
    "category": "radio",
-   "description": "Antennas, SWR, dBm, coax loss, ERP and your GPS locator.",
+   "description": "Antennas with drawings, band plan, harmonics, SWR, dBm, coax, ERP, GPS locator.",
    "homepage": "https://github.com/h0tbyt3",
    "icon": true,
    "name": "Ham Toolkit",
    "permissions": [
     "gps"
    ],
-   "sha": "9cdbf0513441b467d2b02935d6c24be2cf4f78465294a0ad998edeae94ab28de",
+   "sha": "8782cee378be9b677b9b97e5f473434c31af7753853c733a049fb296328400bd",
    "tags": [
     "ham",
     "antenna",
@@ -64,9 +64,9 @@
     "coax",
     "erp",
     "maidenhead",
-    "locator"
+    "bandplan"
    ],
-   "version": "1.0.0"
+   "version": "1.1.0"
   },
   "hello_wardriver": {
    "api": 2,
