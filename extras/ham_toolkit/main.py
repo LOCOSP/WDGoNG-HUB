@@ -1,9 +1,13 @@
 """Ham Toolkit - a field calculator for radio amateurs, for WatchDogsGo NG.
 
-Six pages, LEFT / RIGHT to turn:
+Seven pages, LEFT / RIGHT to turn ([H] or ? shows the help card, also on first run):
 
   ANTENNA  wire lengths for a frequency: half-wave dipole (and each leg), quarter-wave
-           ground plane + radials, 5/8 vertical, J-pole, with the IARU Region 1 band.
+           ground plane + radials, 5/8 vertical, J-pole, with the IARU Region 1 band,
+           and a drawing of the chosen antenna with its live dimensions.
+  BANDS    IARU Region 1 band plan segment for the frequency (CW / digital / SSB / FM /
+           beacons / satellite) on a band bar, and where the 2nd..5th harmonics land -
+           another ham band, FM broadcast, airband, GNSS, Wi-Fi... - with a low-pass hint.
   SWR      SWR <-> reflection coefficient, return loss, mismatch loss, reflected and
            delivered power. Type SWR, or type forward + reflected watts off your meter.
   dBm      one level in dBm, dBW, W, mW, uV or dBuV -> all the others, Vrms / Vpp on
@@ -16,7 +20,8 @@ Six pages, LEFT / RIGHT to turn:
 
 Keys: UP / DOWN pick a field, type digits (or letters for a locator), ENTER confirms,
 - / + nudge a number or cycle a choice, BACKSPACE edits, U toggles metric / imperial,
-C on the ERP page copies the feedline loss from the COAX page. For a negative value
+C on the ERP page copies the feedline loss from the COAX page, B jumps to the next
+ham band (ANTENNA, BANDS, COAX). For a negative value
 (dBm, dB) type the digits and press - to flip the sign: 7 3 - ENTER = -73.
 
 Pure stdlib + ctx. Permission: gps (optional - only the GRID page uses it).
@@ -27,7 +32,9 @@ C_MPS = 299.792458          # speed of light in m/us, so lambda[m] = C_MPS / f[M
 R_EARTH_KM = 6371.0
 SAVE_FILE = "state.json"
 
-TABS = ("ANTENNA", "SWR", "dBm", "COAX", "ERP", "GRID")
+TABS = ("ANTENNA", "BANDS", "SWR", "dBm", "COAX", "ERP", "GRID")
+_TABS_V1 = ("ANTENNA", "SWR", "dBm", "COAX", "ERP", "GRID")      # saved page index in 1.0.x
+FREQ_PAGES = ("ANTENNA", "BANDS", "COAX")
 
 # IARU Region 1 amateur bands (MHz). National allocations differ - check your licence.
 BANDS = (
@@ -38,6 +45,56 @@ BANDS = (
     ("6m", 50.000, 52.000), ("4m", 70.000, 70.500), ("2m", 144.000, 146.000),
     ("70cm", 430.000, 440.000), ("23cm", 1240.0, 1300.0), ("13cm", 2300.0, 2450.0),
 )
+
+# IARU Region 1 band plan, simplified to the main segments (MHz). Many national plans
+# differ in detail (and 60m / 4m / 70cm / 13cm vary a lot): check your own licence.
+CW, DIG, SSB, FM, BCN, SAT, ALL = "CW", "Digital", "SSB / phone", "FM", "Beacons", "Satellite", "All modes"
+BANDPLAN = {
+    "160m": ((1.810, 1.838, CW), (1.838, 1.843, DIG), (1.843, 2.000, SSB)),
+    "80m": ((3.500, 3.570, CW), (3.570, 3.600, DIG), (3.600, 3.800, SSB)),
+    "60m": ((5.3515, 5.354, CW), (5.354, 5.366, ALL), (5.366, 5.3665, "Weak signal")),
+    "40m": ((7.000, 7.040, CW), (7.040, 7.060, DIG), (7.060, 7.200, SSB)),
+    "30m": ((10.100, 10.130, CW), (10.130, 10.150, DIG)),
+    "20m": ((14.000, 14.070, CW), (14.070, 14.099, DIG), (14.099, 14.101, BCN), (14.101, 14.350, SSB)),
+    "17m": ((18.068, 18.095, CW), (18.095, 18.109, DIG), (18.109, 18.111, BCN), (18.111, 18.168, SSB)),
+    "15m": ((21.000, 21.070, CW), (21.070, 21.149, DIG), (21.149, 21.151, BCN), (21.151, 21.450, SSB)),
+    "12m": ((24.890, 24.915, CW), (24.915, 24.929, DIG), (24.929, 24.931, BCN), (24.931, 24.990, SSB)),
+    "10m": ((28.000, 28.070, CW), (28.070, 28.190, DIG), (28.190, 28.225, BCN), (28.225, 29.000, SSB),
+            (29.000, 29.200, ALL), (29.200, 29.300, DIG), (29.300, 29.510, SAT), (29.510, 29.700, FM)),
+    "6m": ((50.000, 50.100, CW), (50.100, 50.400, SSB), (50.400, 50.500, BCN), (50.500, 52.000, ALL)),
+    "4m": ((70.000, 70.500, ALL),),
+    "2m": ((144.000, 144.025, SAT), (144.025, 144.150, CW), (144.150, 144.400, SSB), (144.400, 144.490, BCN),
+           (144.490, 144.794, ALL), (144.794, 144.990, DIG), (144.990, 145.194, "FM repeater in"),
+           (145.194, 145.594, "FM simplex"), (145.594, 145.800, "FM repeater out"), (145.800, 146.000, SAT)),
+    "70cm": ((430.000, 432.000, ALL), (432.000, 432.100, CW), (432.100, 432.400, SSB), (432.400, 432.490, BCN),
+             (432.490, 433.000, ALL), (433.000, 433.400, "FM repeater in"), (433.400, 434.000, "FM simplex"),
+             (434.000, 435.000, ALL), (435.000, 438.000, SAT), (438.000, 440.000, "FM / digital / ATV")),
+    "23cm": ((1240.0, 1296.0, ALL), (1296.0, 1296.150, CW), (1296.150, 1296.800, SSB),
+             (1296.800, 1296.994, BCN), (1296.994, 1300.0, ALL)),
+    "13cm": ((2300.0, 2450.0, ALL),),
+}
+MODE_COLOR = {CW: "teal", DIG: "purple", SSB: "ice", BCN: "warn", SAT: "magenta", ALL: "dim",
+              "Weak signal": "warn"}
+
+# Non-amateur services a harmonic could land in (MHz) - the ones worth a warning.
+SERVICES = (
+    (0.5265, 1.6065, "MW broadcast"), (5.900, 6.200, "SW broadcast 49m"), (7.200, 7.450, "SW broadcast 41m"),
+    (9.400, 9.900, "SW broadcast 31m"), (11.600, 12.100, "SW broadcast 25m"),
+    (13.570, 13.870, "SW broadcast 22m"), (15.100, 15.800, "SW broadcast 19m"),
+    (17.480, 17.900, "SW broadcast 16m"), (21.450, 21.850, "SW broadcast 13m"),
+    (25.670, 26.100, "SW broadcast 11m"), (26.965, 27.405, "CB 27 MHz"),
+    (87.5, 108.0, "FM broadcast"), (108.0, 117.975, "aero radionav (VOR/ILS)"),
+    (117.975, 137.0, "airband"), (137.0, 138.0, "weather satellites"), (156.0, 162.05, "marine VHF"),
+    (174.0, 240.0, "DAB / TV band III"), (433.05, 434.79, "ISM 433"), (446.0, 446.2, "PMR446"),
+    (470.0, 694.0, "DVB-T television"), (791.0, 821.0, "LTE 800 downlink"), (832.0, 862.0, "LTE 800 uplink"),
+    (863.0, 870.0, "ISM / LoRa 868"), (880.0, 915.0, "GSM 900 uplink"), (925.0, 960.0, "GSM 900 downlink"),
+    (1088.0, 1092.0, "ADS-B 1090"), (1164.0, 1215.0, "GNSS L5 / E5"), (1559.0, 1610.0, "GNSS L1 (GPS)"),
+    (1805.0, 1880.0, "LTE 1800 downlink"), (2110.0, 2170.0, "LTE 2100 downlink"),
+    (2400.0, 2483.5, "Wi-Fi / Bluetooth 2.4"), (2500.0, 2690.0, "LTE 2600"), (3400.0, 3800.0, "5G n78"),
+    (5150.0, 5850.0, "Wi-Fi 5 GHz"),
+)
+
+ANT_TYPES = ("Dipole", "Ground plane", "5/8 vertical", "J-pole")
 
 # Matched loss in dB/100 m at (MHz, dB) points - typical catalogue figures, interpolated
 # log-log. Real cable varies by maker and age: treat as a guide, check your datasheet.
@@ -63,7 +120,7 @@ DEFAULTS = {
     "cable": 3, "len": 20.0,
     "txw": 100.0, "feed": 1.3, "other": 0.3, "gain": 2.15, "gain_unit": 0,
     "my": "", "dx": "JO62QM",
-    "metric": True,
+    "metric": True, "ant": 0, "help_seen": False,
 }
 
 
@@ -73,6 +130,35 @@ def band_of(f):
         if lo <= f <= hi:
             return name
     return None
+
+
+def segment_of(f):
+    """(band, (lo, hi, mode)) for a frequency, or (band, None) / (None, None)."""
+    band = band_of(f)
+    for seg in BANDPLAN.get(band, ()):
+        if seg[0] <= f < seg[1] or (f == seg[1] and seg is BANDPLAN[band][-1]):
+            return band, seg
+    return band, None
+
+
+def lands_in(f):
+    """Names of the ham band and services a frequency falls in."""
+    out = []
+    b = band_of(f)
+    if b:
+        out.append(b + " ham band")
+    out += [name for lo, hi, name in SERVICES if lo <= f <= hi]
+    return out
+
+
+def next_band(f, step=1):
+    """Centre of the next (or previous) ham band from f."""
+    centres = [(lo + hi) / 2.0 for _, lo, hi in BANDS if lo >= 1.8]
+    if step > 0:
+        nxt = [c for c in centres if c > f + 1e-9]
+        return nxt[0] if nxt else centres[0]
+    prv = [c for c in centres if c < f - 1e-9]
+    return prv[-1] if prv else centres[-1]
 
 
 def swr_to_gamma(s):
@@ -241,7 +327,9 @@ def _freq_step(v):
 
 PAGE_FIELDS = (
     (Field("freq", "Frequency", unit="MHz", step=_freq_step, lo=0.01, hi=100000),
-     Field("vf", "Wire velocity factor", step=0.01, lo=0.5, hi=1.0)),
+     Field("vf", "Wire velocity factor", step=0.01, lo=0.5, hi=1.0),
+     Field("ant", "Drawing", kind="choice", choices=ANT_TYPES)),
+    (Field("freq", "Frequency", unit="MHz", step=_freq_step, lo=0.01, hi=100000),),
     (Field("swr", "SWR", unit=": 1", step=0.1, lo=1.0, hi=99.0),
      Field("fwd", "Forward power", unit="W", step=5.0, lo=0.0, hi=100000),
      Field("ref", "Reflected power", unit="W", step=0.5, lo=0.0, hi=100000)),
@@ -278,7 +366,12 @@ class Extra:
                     self.v[k] = got[:8]
             elif isinstance(got, (int, float)) and not isinstance(got, bool):
                 self.v[k] = type(d)(got)
-        self.page = int(saved.get("page", 0)) % len(TABS)
+        page = saved.get("page", 0)
+        page = page if isinstance(page, int) else 0
+        if saved and saved.get("layout") != 2:             # state written by 1.0.x
+            page = TABS.index(_TABS_V1[page % len(_TABS_V1)])
+        self.page = page % len(TABS)
+        self.help = not self.v["help_seen"]                 # the help card opens on first run
         self.sel = [0] * len(TABS)
         self.buf = None              # digits being typed into the selected number field
         self.t = 0.0
@@ -334,9 +427,28 @@ class Extra:
         elif f.key in ("swr", "fwd"):
             self.v["ref"] = self.v["fwd"] * swr_to_gamma(self.v["swr"]) ** 2
 
+    def _page_name(self):
+        return TABS[self.page]
+
     def _handle_keys(self, ctx):
         f = self._field()
         nfields = len(PAGE_FIELDS[self.page])
+        chars = ctx.chars()
+
+        # help card: '?' anywhere, H except while typing a locator (H is a locator letter)
+        want_help = "?" in chars or (f.kind != "text" and ctx.key_pressed("h"))
+        if self.help:
+            if want_help or ctx.key_pressed("enter") or ctx.key_pressed("space") \
+                    or ctx.key_pressed("left") or ctx.key_pressed("right"):
+                self.help = False
+                if not self.v["help_seen"]:
+                    self.v["help_seen"] = True
+                    self.dirty = True
+            return                                       # the card swallows every other key
+        if want_help:
+            self._commit(ctx)
+            self.help = True
+            return
 
         if ctx.key_pressed("left") or ctx.key_pressed("right"):
             self._commit(ctx)
@@ -349,7 +461,6 @@ class Extra:
             self.sel[self.page] = (self.sel[self.page] + d) % nfields
             return
 
-        chars = ctx.chars()
         if f.kind == "text":
             val = self.v[f.key]
             for ch in chars:
@@ -369,11 +480,16 @@ class Extra:
             self.v["metric"] = not self.v["metric"]
             self.dirty = True
             self._say(ctx, "units: " + ("metric" if self.v["metric"] else "imperial"))
-        if self.page == 4 and ctx.key_pressed("c"):
+        if self._page_name() in FREQ_PAGES and ctx.key_pressed("b"):
+            self._commit(ctx)
+            self.v["freq"] = round(next_band(self.v["freq"]), 4)
+            self.dirty = True
+            self._say(ctx, "jumped to the %s band" % band_of(self.v["freq"]))
+        if self._page_name() == "ERP" and ctx.key_pressed("c"):
             self._commit(ctx)
             loss = self._coax_total_loss()
             if loss is not None:
-                self._set(ctx, PAGE_FIELDS[4][1], round(loss, 2))
+                self._set(ctx, PAGE_FIELDS[TABS.index("ERP")][1], round(loss, 2))
                 self._say(ctx, "feedline loss %.2f dB from COAX page" % loss)
 
         if f.kind == "choice":
@@ -412,6 +528,7 @@ class Extra:
             return
         data = dict(self.v)
         data["page"] = self.page
+        data["layout"] = 2
         try:
             ctx.storage.write_json(SAVE_FILE, data)
             self.dirty = False
@@ -440,12 +557,15 @@ class Extra:
         ctx.rect(0, 70, w, 1, "edge")
 
         top = 86
-        fh = self._draw_fields(ctx, 0, top, 520)
-        out_x = 560
+        out_x = max(340, min(560, int(w * 0.455)))        # 560 on the uConsole's 1232 px
+        fh = self._draw_fields(ctx, 0, top, out_x - 40)
         ctx.rect(out_x - 20, top, 1, h - top - 40, "edge")
         page = TABS[self.page]
-        draw = {"ANTENNA": self._p_antenna, "SWR": self._p_swr, "dBm": self._p_dbm,
-                "COAX": self._p_coax, "ERP": self._p_erp, "GRID": self._p_grid}[page]
+        if page == "ANTENNA" and h - 64 - (fh + 16) >= 150:
+            self._draw_antenna(ctx, 0, fh + 16, out_x - 40, h - 64 - (fh + 16))
+        draw = {"ANTENNA": self._p_antenna, "BANDS": self._p_bands, "SWR": self._p_swr,
+                "dBm": self._p_dbm, "COAX": self._p_coax, "ERP": self._p_erp,
+                "GRID": self._p_grid}[page]
         draw(ctx, out_x, top, w - out_x, h - top - 40, fh)
 
         if self.msg and ctx.now() - self.msg_t < 3.0:
@@ -456,12 +576,16 @@ class Extra:
         elif f.kind == "choice":
             hint = "[UP/DOWN] field  [-/+] or [ENTER] change"
         else:
-            hint = "[UP/DOWN] field  type a number + [ENTER]  [-/+] nudge"
-            if f.lo is not None and f.lo < 0:
-                hint += " ('-' while typing = negative)"
-        extra = "  [C] copy coax loss" if self.page == 4 else ""
-        ctx.text("[LEFT/RIGHT] page  " + hint + "  [U] units" + extra + "  [ESC] back",
+            hint = "[UP/DOWN] field  number + [ENTER]  [-/+] nudge"
+        extra = ""
+        if page == "ERP":
+            extra = "  [C] coax loss"
+        elif page in FREQ_PAGES:
+            extra = "  [B] next band"
+        ctx.text("[LEFT/RIGHT] page  " + hint + "  [U] units" + extra + "  [H] help  [ESC] back",
                  0, h - 24, 15, "dim")
+        if self.help:
+            self._draw_help(ctx, w, h)
 
     def _draw_fields(self, ctx, x, y, width):
         fields = PAGE_FIELDS[self.page]
@@ -600,24 +724,26 @@ class Extra:
         ctx.text("100 W in -> %.1f W out  (%.0f %%)" % (100 * out, 100 * out), x, y + 32, 18, "ice")
         # comparison table
         ty = y + 70
+        tw = min(w - 16, 600)
+        c1, c2, c3, c4 = (int(tw * k) for k in (0.25, 0.433, 0.6, 0.867))
         ctx.text("CABLE", x, ty, 14, "dim")
-        ctx.text("dB/100m", x + 150, ty, 14, "dim")
-        ctx.text("LOSS", x + 260, ty, 14, "dim")
-        ctx.text("OUT of 100 W", x + 360, ty, 14, "dim")
-        ctx.text("VF", x + 520, ty, 14, "dim")
+        ctx.text("dB/100m", x + c1, ty, 14, "dim")
+        ctx.text("LOSS", x + c2, ty, 14, "dim")
+        ctx.text("OUT of 100 W", x + c3, ty, 14, "dim")
+        ctx.text("VF", x + c4, ty, 14, "dim")
         ty += 22
         for i, (cn, cvf, cpts) in enumerate(CABLES):
             per = cable_loss_per_100m(cpts, f)
             loss = per * length / 100.0
             on = i == ci
             if on:
-                ctx.rect(x - 6, ty - 3, min(w - 10, 600), 24, "edge", alpha=200)
+                ctx.rect(x - 6, ty - 3, tw, 24, "edge", alpha=200)
             col = "hi" if on else "txt"
             ctx.text(cn, x, ty, 17, col, bold=on)
-            ctx.text("%.1f" % per, x + 150, ty, 17, col)
-            ctx.text("%.2f dB" % loss, x + 260, ty, 17, col)
-            ctx.text("%.1f W" % (100 * 10 ** (-loss / 10.0)), x + 360, ty, 17, col)
-            ctx.text("%.2f" % cvf, x + 520, ty, 17, col)
+            ctx.text("%.1f" % per, x + c1, ty, 17, col)
+            ctx.text("%.2f dB" % loss, x + c2, ty, 17, col)
+            ctx.text("%.1f W" % (100 * 10 ** (-loss / 10.0)), x + c3, ty, 17, col)
+            ctx.text("%.2f" % cvf, x + c4, ty, 17, col)
             ty += 25
         lam = C_MPS / f
         ty += 6
@@ -657,6 +783,180 @@ class Extra:
                         fmt_num(self.v["freq"]), coax), x, yy + 6, 14, "teal")
         ctx.text("ERP = EIRP - 2.15 dB. Many licences and exposure limits are written in ERP.",
                  x, yy + 26, 14, "dim")
+
+    # ---------------------------------------------------------------- BANDS page
+    def _p_bands(self, ctx, x, y, w, h, fy):
+        f = self.v["freq"]
+        band, seg = segment_of(f)
+        if band:
+            ctx.text("%s MHz  -  %s band" % (fmt_num(f), band), x, y, 22, "success", bold=True)
+            if seg:
+                ctx.text("Segment: %s   (%s - %s MHz)" % (seg[2], fmt_num(seg[0]), fmt_num(seg[1])),
+                         x, y + 32, 18, _mode_color(seg[2]))
+            else:
+                ctx.text("Between band plan segments", x, y + 32, 18, "warn")
+        else:
+            ctx.text("%s MHz  -  outside the ham bands" % fmt_num(f), x, y, 22, "warn", bold=True)
+            ctx.text("[B] jumps to the next ham band", x, y + 32, 18, "dim")
+
+        hy = y + 70
+        plan = BANDPLAN.get(band)
+        if plan:
+            bx, bw, by, bh = x, w - 30, y + 72, 30
+            lo, hi = plan[0][0], plan[-1][1]
+            span = hi - lo
+            modes = []
+            for s0, s1, mode in plan:
+                sx = bx + int((s0 - lo) / span * bw)
+                sw = max(2, int((s1 - s0) / span * bw))
+                col = _mode_color(mode)
+                ctx.rect(sx, by, sw, bh, col, alpha=150)
+                if mode not in modes:
+                    modes.append(mode)
+            px = bx + int(min(max((f - lo) / span, 0.0), 1.0) * bw)
+            ctx.rect(px - 2, by - 8, 4, bh + 16, "hi")
+            ctx.text(fmt_num(lo), bx, by + bh + 4, 13, "dim")
+            ctx.text(fmt_num(hi), bx + bw - int(ctx.measure(fmt_num(hi), 13)), by + bh + 4, 13, "dim")
+            lx, ly = bx, by + bh + 26
+            for mode in modes:
+                lw = int(ctx.measure(mode, 14)) + 30
+                if lx + lw > bx + bw:
+                    lx, ly = bx, ly + 20
+                ctx.rect(lx, ly + 3, 12, 12, _mode_color(mode), alpha=150)
+                ctx.text(mode, lx + 18, ly, 14, "txt")
+                lx += lw
+            hy = ly + 34
+
+        ctx.text("HARMONICS - where your transmitter's spurious outputs land", x, hy, 15, "dim")
+        hy += 24
+        for n in range(2, 6):
+            fh = f * n
+            where = lands_in(fh)
+            other = [p for p in where if not p.endswith("ham band")]
+            col = "danger" if other else ("warn" if where else "success")
+            ctx.text("%dx" % n, x, hy, 19, "dim", bold=True)
+            ctx.text("%s MHz" % fmt_num(round(fh, 4)), x + 44, hy, 19, "hi")
+            ctx.text(", ".join(where) if where else "clear of the listed services",
+                     x + 210, hy, 19, col, bold=bool(where))
+            hy += 30
+        ctx.text("Low-pass filter: pass %s MHz, cut off well below %s MHz (2nd harmonic)."
+                 % (fmt_num(f), fmt_num(round(2 * f, 3))), x, hy + 4, 15, "teal")
+        ctx.text("IARU Region 1 plan, simplified - national plans differ. Main services only.",
+                 x, hy + 26, 14, "dim")
+
+    # ---------------------------------------------------------------- antenna drawing
+    @staticmethod
+    def _dim_h(ctx, x1, x2, y, label, col="ice", at=0.5):
+        ctx.line(x1, y, x2, y, col)
+        ctx.line(x1, y - 5, x1, y + 5, col)
+        ctx.line(x2, y - 5, x2, y + 5, col)
+        tw = int(ctx.measure(label, 15))
+        ctx.text(label, x1 + int((x2 - x1) * at) - tw // 2, y - 21, 15, col, bold=True)
+
+    @staticmethod
+    def _dim_v(ctx, x, y1, y2, label, col="ice", left=False):
+        ctx.line(x, y1, x, y2, col)
+        ctx.line(x - 5, y1, x + 5, y1, col)
+        ctx.line(x - 5, y2, x + 5, y2, col)
+        tw = int(ctx.measure(label, 15))
+        ctx.text(label, x - tw - 8 if left else x + 8, (y1 + y2) // 2 - 9, 15, col, bold=True)
+
+    def _draw_antenna(self, ctx, x, y, w, h):
+        f, vf, m = self.v["freq"], self.v["vf"], self.v["metric"]
+        lam = C_MPS / f
+        kind = ANT_TYPES[int(self.v["ant"]) % len(ANT_TYPES)]
+        ctx.rect(x, y, w, h, "edge", alpha=60)
+        ctx.text(kind.upper() + "  at  %s MHz" % fmt_num(f), x + 12, y + 8, 15, "dim", bold=True)
+        ctx.text("[-/+] on Drawing", x + w - 12 - int(ctx.measure("[-/+] on Drawing", 13)), y + 10, 13, "dim")
+        L = lambda k: fmt_len(lam * k * vf, m)
+        if kind == "Dipole":
+            cy = y + h // 2 + 6
+            x1, x2, cx = x + 34, x + w - 34, x + w // 2
+            ctx.line(x1, cy, cx - 7, cy, "hi", thick=3)
+            ctx.line(cx + 7, cy, x2, cy, "hi", thick=3)
+            ctx.rect(cx - 7, cy - 7, 14, 14, "warn")
+            ctx.circle(x1, cy, 4, "dim")
+            ctx.circle(x2, cy, 4, "dim")
+            ctx.line(cx, cy + 7, cx, y + h - 16, "teal", thick=3)
+            ctx.text("coax", cx + 8, y + h - 34, 14, "teal")
+            self._dim_h(ctx, x1, cx, cy - 30, "leg " + L(0.25))
+            self._dim_h(ctx, cx, x2, cy - 30, "leg " + L(0.25))
+            self._dim_h(ctx, x1, x2, cy + 50, "total " + L(0.5), "hi", at=0.25)
+            return
+        if kind == "J-pole":
+            ty, by = y + 40, y + h - 34
+            H = by - ty
+            lx = x + int(w * 0.42)
+            sx = lx + 28
+            sy = by - H // 3
+            ctx.line(lx, ty, lx, by, "hi", thick=3)
+            ctx.line(sx, sy, sx, by, "hi", thick=3)
+            ctx.line(lx, by, sx, by, "hi", thick=3)
+            tap = by - max(8, int(H * 0.05 / 0.75))
+            ctx.circle(lx, tap, 4, "warn")
+            ctx.circle(sx, tap, 4, "warn")
+            ctx.line(sx + 4, tap, x + int(w * 0.82), tap, "teal", thick=3)
+            ctx.line(x + int(w * 0.82), tap, x + int(w * 0.82), y + h - 8, "teal", thick=3)
+            ctx.text("coax", x + int(w * 0.82) - 42, y + h - 24, 14, "teal")
+            self._dim_v(ctx, lx - 26, ty, by, "long " + L(0.75), left=True)
+            self._dim_v(ctx, sx + 26, sy, tap - 14, "stub " + L(0.25))
+            ctx.text("feed tap ~" + fmt_len(lam * 0.05, m) + " up", sx + 40, tap + 6, 14, "warn")
+            return
+        # verticals: ground plane and 5/8 with radials
+        bx, by = x + w // 2, y + int(h * 0.68)
+        ty = y + 40
+        coil = kind == "5/8 vertical"
+        rad_top = by - (30 if coil else 0)
+        ctx.line(bx, ty, bx, rad_top, "hi", thick=3)
+        if coil:
+            zz = 6
+            for i in range(6):
+                ya, yb = rad_top + i * 5, rad_top + (i + 1) * 5
+                ctx.line(bx - zz if i % 2 else bx + zz, ya, bx + zz if i % 2 else bx - zz, yb, "warn", thick=2)
+            ctx.text("matching coil", bx + 14, by - 26, 13, "warn")
+        ctx.circle(bx, by, 4, "warn")
+        rw, rh = int(w * 0.40), int(h * 0.20)
+        for dx, dy, c in ((-rw, rh, "txt"), (rw, rh, "txt"), (-rw // 2, rh // 2, "dim"), (rw // 2, rh // 2, "dim")):
+            ctx.line(bx, by, bx + dx, by + dy, c, thick=2)
+        ctx.line(bx, by + 4, bx, y + h - 8, "teal", thick=3)
+        ctx.text("coax", bx + 8, y + h - 26, 14, "teal")
+        self._dim_v(ctx, bx + 30, ty, rad_top, ("radiator " + L(0.625)) if coil else ("radiator " + L(0.25)))
+        ctx.text("4 radials " + fmt_len(lam / 4 * vf * 1.05, m), x + 12, by + rh - 4, 15, "ice", bold=True)
+
+    # ---------------------------------------------------------------- help card
+    def _draw_help(self, ctx, w, h):
+        x0, y0, pw, ph = 30, 24, w - 60, h - 48
+        ctx.rect(x0, y0, pw, ph, "void", alpha=245)
+        ctx.rect(x0, y0, pw, ph, "teal", fill=False)
+        x, y = x0 + 28, y0 + 18
+        ctx.text("HAM TOOLKIT - HELP", x, y, 26, "ice", bold=True)
+        ctx.text("v1.1 - by h0tbyt3 (EA8)", x + int(ctx.measure("HAM TOOLKIT - HELP", 26)) + 20, y + 8, 15, "dim")
+        y += 46
+        pages = (
+            ("ANTENNA", "antenna lengths for a frequency, with a drawing and its dimensions"),
+            ("BANDS", "band plan segment, and where the 2nd..5th harmonics land"),
+            ("SWR", "SWR <-> return / mismatch loss - or type fwd + ref watts off your meter"),
+            ("dBm", "dBm, W, uV, dBuV, volts on 50 ohm and the S-meter reading"),
+            ("COAX", "loss of 8 cables at your frequency and length, stub lengths"),
+            ("ERP", "TX power, losses and antenna gain -> ERP and EIRP"),
+            ("GRID", "your locator from the GPS, distance and bearing to any locator"),
+        )
+        for name, desc in pages:
+            ctx.text(name, x, y, 20, "teal", bold=True)
+            ctx.text(desc, x + 120, y, 20, "txt")
+            y += 32
+        y += 18
+        keys = (
+            "LEFT / RIGHT  page        UP / DOWN  field        ESC  leave the extra",
+            "Type a number + ENTER.  - / +  nudge a value or change a choice.",
+            "Negative values: type the digits, then -   (7 3 - ENTER = -73 dBm)",
+            "B  next ham band     C  coax loss into ERP     U  metric / imperial",
+            "Everything you type is kept between sessions.",
+        )
+        for k in keys:
+            ctx.text(k, x, y, 19, "ice")
+            y += 29
+        ctx.text("press  H,  ?  or  ENTER  to close", x, y0 + ph - 34, 18, "warn", bold=True)
 
     def _p_grid(self, ctx, x, y, w, h, fy):
         m = self.v["metric"]
@@ -716,6 +1016,12 @@ class Extra:
             ctx.line(cx, cy, cx + int(math.sin(rb) * (r - 4)), cy - int(math.cos(rb) * (r - 4)), "hi", thick=3)
         ctx.text("Distances between square centres - an 8-char locator is good to ~0.5 km.",
                  x, yy + 6, 14, "dim")
+
+
+def _mode_color(mode):
+    if mode in MODE_COLOR:
+        return MODE_COLOR[mode]
+    return "success" if "FM" in mode else "txt"
 
 
 def _pretty_grid(g):
