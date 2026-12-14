@@ -3,13 +3,17 @@ name: notify-candidate
 # Nudge the maintainer when a new/updated extra PR is waiting for review + sign -- the
 # moment it needs attention, not later when it is merged and waiting to sign.
 #
-# Why a poll and not pull_request_target: this repo's default workflow token is
-# read-only, and that event cannot be elevated to issues:write there (it fails at
-# startup). schedule/push CAN be elevated -- the pending job already opens issues that
-# way. So we poll open PRs on a schedule instead. This never checks out or runs a PR's
-# code; it only reads PR metadata through the API.
+# Phone ping is event-driven (pull_request_target -> the `ping` job) so it fires the
+# instant an extra PR opens; the schedule cron alone is throttled hard by GitHub (runs
+# hours apart, not every 15 min). The `ping` job is READ-ONLY (contents/pull-requests
+# read), so pull_request_target never needs issues:write and cannot fail at startup.
+# Opening/closing the review issue needs issues:write, which that event can't get here,
+# so it stays on the schedule/dispatch `notify` job. Neither job checks out or runs a
+# PR's code; both only read PR metadata through the API.
 
 "on":
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
@@ -19,14 +23,51 @@ name: notify-candidate
         type: boolean
         default: false
 
-permissions:
-  contents: read
-  issues: write
-  pull-requests: read
-
 jobs:
-  notify:
+  # Immediate phone ping when an extra PR opens. Read-only; never runs PR code.
+  ping:
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: ping Discord if the PR touches extras/
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          NUM: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          set -eu
+          [ -n "${HOOK:-}" ] || { echo "DISCORD_WEBHOOK_URL not set"; exit 0; }
+          touches=$(gh pr view "$NUM" -R "$REPO" --json files \
+            --jq '[.files[].path | select(startswith("extras/"))] | length')
+          if [ "$touches" -eq 0 ]; then echo "PR #$NUM does not touch extras/"; exit 0; fi
+          jq -n --arg t "🟪📡 EXTRA CANDIDATE — PR #${NUM}" --arg name "$TITLE" \
+                --arg author "$AUTHOR" --arg url "$URL" \
+            '{username:"WDGoNG Hub — CANDIDATE",
+              content:"@everyone 🆕🔔 **NEW EXTRA awaiting review + sign** — don'"'"'t miss this one",
+              allowed_mentions:{parse:["everyone"]},
+              embeds:[{title:$t,url:$url,color:15844367,description:$name,
+                       fields:[{name:"author",value:$author,inline:true},
+                               {name:"action",value:"approve CI → review → merge → sign",inline:true}]}]}' \
+            > /tmp/d.json
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Content-Type: application/json" \
+                 --data @/tmp/d.json "$HOOK" || echo 000)
+          echo "Discord responded $code for PR #$NUM"
+          case "$code" in 2*) : ;; *) echo "::warning::Discord returned $code" ;; esac
+
+  notify:
+    if: github.event_name != 'pull_request_target'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
     concurrency:
       group: notify-candidate
       cancel-in-progress: false
